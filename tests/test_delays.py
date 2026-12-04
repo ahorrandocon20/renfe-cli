@@ -795,3 +795,134 @@ def test_the_map_request_names_the_cli():
 
     live.fetch(transport=httpx.MockTransport(handler))
     assert agents and agents[0].startswith("renfe-cli/")
+
+
+# --- `renfe search` for today: cancellations from Renfe's GTFS-RT trip updates -----------------------------------
+
+
+def notes(out: dict) -> dict:
+    """Service -> the train's `cancellation_note` and its legs'."""
+    return {t["service"]: (t["cancellation_note"], [leg["cancellation_note"] for leg in t.get("legs", [])])
+            for t in out["trains"]}
+
+
+def no_notes(out: dict) -> bool:
+    return all(note is None and not any(legs) for note, legs in notes(out).values())
+
+
+def test_a_train_the_feed_lists_as_cancelled_gets_a_note_and_a_leg_of_a_change_its_own(monkeypatch):
+    from fakes import trip_update, trip_updates
+
+    from renfe import cancellations
+
+    frozen_at(monkeypatch, "2027-01-29T09:30")
+    feed = trip_updates(trip_update("03100", delay=12),  # an update with a delay, then the cancellation of that trip
+                        trip_update("03100", "CANCELED"),
+                        trip_update("00500", "CANCELED", variant="2"),  # another variant: the number is what matches
+                        trip_update("03200"),
+                        {"id": "x", "tripUpdate": {"trip": {"tripId": "SPECIAL_97251",
+                                                            "scheduleRelationship": "CANCELED"}}},
+                        {"id": "y"})
+    handler = use(monkeypatch, FakeRenfe(feed=feed))
+    result = invoke("search", "Madrid", "Barcelona", "--after", "06:00")
+    assert result.exit_code == 0, result.output
+    out = json.loads(result.stdout)
+    assert out["cancellations_included"] is True and out["notice"] is None
+    assert notes(out) == {"03000": (None, []), "03100": (cancellations.note("03100"), []), "03200": (None, []),
+                          "00600+00500": (cancellations.note("00500"), [None, cancellations.note("00500")])}
+    assert "train 03100 as cancelled" in out["trains"][2]["cancellation_note"]
+    assert delays(out)["03100"] == 12  # a listed train keeps its live delay: some of them run
+    requests = handler.feed_requests()
+    assert len(requests) == 1 and requests[0].headers["user-agent"].startswith("renfe-cli/")
+
+
+def test_before_three_the_feed_isnt_read_since_it_can_still_list_the_day_befores(monkeypatch):
+    from fakes import trip_update, trip_updates
+
+    frozen_at(monkeypatch, "2027-01-29T02:30")
+    handler = use(monkeypatch, FakeRenfe(feed=trip_updates(trip_update("03100", "CANCELED"))))
+    out = json.loads(invoke("search", "Madrid", "Barcelona", "--after", "06:00").stdout)
+    assert handler.feed_requests() == [] and out["cancellations_included"] is False and no_notes(out)
+    assert "Cancellations are unknown before 03:00" in out["notice"]
+
+
+def test_another_day_reads_no_feed(fake, monkeypatch):
+    frozen_at(monkeypatch, "2027-01-28T09:30")
+    out = json.loads(invoke("search", "Madrid", "Barcelona", "--date", "2027-01-29").stdout)
+    assert fake.feed_requests() == [] and out["cancellations_included"] is False and no_notes(out)
+    assert "Cancellations" not in (out["notice"] or "")
+
+
+@pytest.mark.parametrize("answer,why", [
+    (lambda r: httpx.Response(503, json={}), "server error (503)"),
+    (raising(httpx.ConnectError("refused")), "request failed (ConnectError)"),
+    (lambda r: httpx.Response(200, json={"trenes": []}), "no list of entities"),
+    (lambda r: httpx.Response(404, json={}), "unexpected HTTP status 404"),
+])
+def test_a_feed_that_fails_leaves_the_search_and_its_delays_alone(monkeypatch, answer, why):
+    frozen_at(monkeypatch, "2027-01-29T09:30")
+    use(monkeypatch, FakeRenfe(**{"trip_updates_LD": answer}))
+    result = invoke("search", "Madrid", "Barcelona", "--after", "06:00")
+    assert result.exit_code == 0, result.output
+    out = json.loads(result.stdout)
+    assert out["count"] == 4 and delays(out)["03100"] == 12 and out["delays_included"] is True
+    assert out["cancellations_included"] is False and no_notes(out)
+    assert out["notice"].startswith("Cancellations are unknown (trip updates:") and why in out["notice"]
+
+
+def test_a_feed_that_hangs_costs_the_search_its_budget_only(monkeypatch):
+    import threading
+    import time
+
+    from fakes import trip_updates
+
+    frozen_at(monkeypatch, "2027-01-29T09:30")
+    monkeypatch.setattr(config, "LIVE_SEARCH_BUDGET", 0.2)
+    release = threading.Event()
+    hang = lambda r: release.wait(10) and httpx.Response(200, json=trip_updates())
+    use(monkeypatch, FakeRenfe(**{"trip_updates_LD": hang}))
+    started = time.monotonic()
+    try:
+        result = invoke("search", "Madrid", "Barcelona", "--after", "06:00")
+    finally:
+        release.set()
+    assert time.monotonic() - started < 2
+    out = json.loads(result.stdout)
+    assert result.exit_code == 0 and out["cancellations_included"] is False
+    assert "Cancellations are unknown (trip updates: no answer within 0.2 s)" in out["notice"]
+
+
+def test_a_bug_attaching_notes_leaves_every_train_without_one(monkeypatch):
+    from fakes import trip_update, trip_updates
+
+    from renfe import cancellations
+
+    frozen_at(monkeypatch, "2027-01-29T09:30")
+    use(monkeypatch, FakeRenfe(feed=trip_updates(trip_update("03100", "CANCELED"))))
+    real = cancellations.annotate
+
+    def broken(trains, cancelled):
+        if cancelled is not None:
+            raise KeyError("service")
+        real(trains, cancelled)
+
+    monkeypatch.setattr(cancellations, "annotate", broken)
+    result = invoke("search", "Madrid", "Barcelona", "--after", "06:00")
+    assert result.exit_code == 0, result.output
+    out = json.loads(result.stdout)
+    assert out["cancellations_included"] is False and no_notes(out) and delays(out)["03100"] == 12
+    assert "Cancellations are unknown (trip updates: unexpected error (KeyError))" in out["notice"]
+
+
+def test_parse_reads_the_numbers_of_cancelled_trips_only():
+    from fakes import trip_update, trip_updates
+
+    from renfe import cancellations
+
+    doc = trip_updates(trip_update("00500", "CANCELED"), trip_update("03100"), "junk",
+                       {"tripUpdate": {"trip": {"tripId": 5, "scheduleRelationship": "CANCELED"}}},
+                       {"tripUpdate": {"trip": {"tripId": "031001", "scheduleRelationship": "CANCELED"}}})
+    assert cancellations.parse(doc) == {"500"}
+    assert cancellations.parse(trip_updates()) == frozenset()
+    with pytest.raises(cancellations.FeedChanged):
+        cancellations.parse({"trenes": []})

@@ -163,6 +163,19 @@ LIVE_MAP = live_map(map_train("03100", 12, "60000", "04040", "2027-01-29T10:32:0
                     map_train("00500", 5, "04040", "04040", "2027-01-29T09:33:00", origin="04040"))
 
 
+# Renfe's GTFS-RT trip updates (config.TRIP_UPDATES_URL), in the feed's shape: a trip id is the five-digit number, a
+# variant digit and a date. By default nothing is cancelled.
+def trip_update(number, relationship="SCHEDULED", delay=None, variant="1", stamp="2027-01-28"):
+    update = {"trip": {"tripId": f"{number}{variant}{stamp}", "scheduleRelationship": relationship}}
+    if delay is not None:
+        update["delay"] = delay * 60
+    return {"id": f"{number}{variant}{stamp}", "tripUpdate": update}
+
+
+def trip_updates(*entities) -> dict:
+    return {"header": {"gtfsRealtimeVersion": "2.0", "timestamp": "1801214400"}, "entity": list(entities)}
+
+
 def route(trip, departure="09:00:00", arrival="12:00:00", origin="60000", destination="71801"):
     # Store stops out of sequence and give arrival and departure different values.
     return (f"{trip},2,{destination},{arrival},\n"
@@ -201,11 +214,12 @@ def timetable(trips="", stops="", calendar=None, exceptions="daily,20270129,1"):
 class FakeRenfe:
     """Routes requests by URL; records them for assertions."""
 
-    def __init__(self, legacy_trains=None, live=None, **overrides):
+    def __init__(self, legacy_trains=None, live=None, feed=None, **overrides):
         self.requests: list[httpx.Request] = []
         self.overrides = overrides  # url-path -> callable(request) -> httpx.Response
         self.legacy_trains = LEGACY_TRAINS if legacy_trains is None else legacy_trains
         self.live = LIVE_MAP if live is None else live
+        self.feed = trip_updates(trip_update("03100", delay=12)) if feed is None else feed
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -235,6 +249,8 @@ class FakeRenfe:
             return httpx.Response(200, content=timetable())
         if url == config.LIVE_MAP_URL:
             return httpx.Response(200, json=self.live)
+        if url == config.TRIP_UPDATES_URL:
+            return httpx.Response(200, json=self.feed)
         return httpx.Response(404, json={"codeError": "NOT_FOUND"})
 
     def legacy(self, request: httpx.Request) -> httpx.Response:
@@ -263,6 +279,9 @@ class FakeRenfe:
 
     def live_requests(self) -> list[httpx.Request]:
         return [request for request in self.requests if str(request.url) == config.LIVE_MAP_URL]
+
+    def feed_requests(self) -> list[httpx.Request]:
+        return [request for request in self.requests if str(request.url) == config.TRIP_UPDATES_URL]
 
 
 def flaky(fake: FakeRenfe, *failures):
