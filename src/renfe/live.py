@@ -181,35 +181,37 @@ def _overdue(entry: dict, board: Board) -> bool:
     return bool(entry["next"] and late is not None and late > grace and (entry["delay"] or 0) >= 0)
 
 
-def in_background(transport: httpx.BaseTransport | None) -> Callable[[], tuple[Board | None, str | None, list[dict]]]:
-    """Start fetching the map in a daemon thread, so a search doesn't wait for it. The function returned waits
-    until config.LIVE_SEARCH_BUDGET seconds after the start, at most, then gives the map, or None and why, and the
-    map's retries. It never raises: a search never fails, or changes its exit code, because of the map. A one-off
-    failure is tried again only if the pause and another try can end within that budget; a try still running when
-    the search stops waiting shows in the retries as not recovered."""
-    budget = config.LIVE_SEARCH_BUDGET
+def in_background(transport: httpx.BaseTransport | None, fetcher: Callable[..., Any] | None = None,
+                  label: str = LABEL) -> Callable[[], tuple[Any, str | None, list[dict]]]:
+    """Start fetching the map (or what `fetcher`, called like fetch(), gets: cancellations.fetch) in a daemon
+    thread, so a search doesn't wait for it. The function returned waits until config.LIVE_SEARCH_BUDGET seconds
+    after the start, at most, then gives the result, or None and why, and its retries. It never raises: a search
+    never fails, or changes its exit code, because of it. A one-off failure is tried again only if the pause and
+    another try can end within that budget; a try still running when the search stops waiting shows in the retries
+    as not recovered."""
+    budget, get = config.LIVE_SEARCH_BUDGET, fetcher or fetch
     deadline, got, log = time.monotonic() + budget, {}, []
 
     def run() -> None:
         try:
-            got["board"] = fetch(transport=transport, timeout=budget, retries=log, deadline=deadline)
+            got["value"] = get(transport=transport, timeout=budget, retries=log, deadline=deadline)
         except RenfeError as err:
             got["why"] = err.message
         except Exception as exc:  # a bug here must not reach the search either
-            got["why"] = f"{LABEL}: unexpected error ({type(exc).__name__})"
+            got["why"] = f"{label}: unexpected error ({type(exc).__name__})"
 
-    thread = threading.Thread(target=run, name="renfe-live-map", daemon=True)
+    thread = threading.Thread(target=run, name=f"renfe-{label.replace(' ', '-')}", daemon=True)
     thread.start()
 
-    def result() -> tuple[Board | None, str | None, list[dict]]:
+    def result() -> tuple[Any, str | None, list[dict]]:
         thread.join(max(0.0, deadline - time.monotonic()))
-        done = dict(got)  # read once, before the log: a board or a failure in it means the thread is done
-        board, running = done.get("board"), not done
+        done = dict(got)  # read once, before the log: a result or a failure in it means the thread is done
+        value, running = done.get("value"), not done
         retries = [{**e, "errors": list(e["errors"])} for e in log]  # copies: a running thread still changes them
         for e in retries if running else []:  # a re-sent try the search won't wait for
             e.update(tries=e["tries"] + 1, recovered=False,
                      errors=e["errors"] + [f"no answer within the search's {budget:g} s budget"])
-        return board, None if board else done.get("why", f"{LABEL}: no answer within {budget:g} s"), retries
+        return value, None if value is not None else done.get("why", f"{label}: no answer within {budget:g} s"), retries
 
     return result
 

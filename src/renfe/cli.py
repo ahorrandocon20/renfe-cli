@@ -18,7 +18,7 @@ try:  # Typer >= 0.29 vendors Click; older Typer uses the click package
 except ImportError:  # pragma: no cover
     from click import exceptions as click_exceptions
 
-from . import config, delays as delays_mod, live, package_version
+from . import cancellations, config, delays as delays_mod, live, package_version
 from . import search as search_mod, shop as shop_mod, stations as stations_mod
 from .client import RsvClient
 from .errors import ApiShapeError, RenfeError, UpstreamError, UsageError
@@ -211,8 +211,9 @@ def search_cmd(
     limit: Annotated[int, typer.Option(min=1, max=200, help="Most trains to return, earliest first.")] = 10,
 ) -> None:
     """Trains from ORIGIN to DESTINATION on a date, with fares for one adult (before 25 Jan 2027, from Renfe's
-    legacy shop). For today, also each train's live delay, from Renfe's live train map, and for a train already
-    running and due within 30 minutes, an estimated departure."""
+    legacy shop). For today, also each train's live delay, from Renfe's live train map, for a train already
+    running and due within 30 minutes, an estimated departure, and a note on any train Renfe's real-time feed
+    lists as cancelled."""
 
     def produce() -> dict:
         day, after_time = _parse_date(date_), _parse_time(after, "--after")
@@ -223,6 +224,8 @@ def search_cmd(
             src, dst = _stations(client, origin, destination)
             names = _names(src, dst)
             delays = live.in_background(client.transport) if today else None  # runs alongside the search
+            read_feed = today and cancellations.readable(now)
+            feed = live.in_background(client.transport, cancellations.fetch, cancellations.LABEL) if read_feed else None
             out = search_mod.search(client, src, dst, day, names=names, after=after_time, fares=fares,
                                     arrive_by=arrival_time, limit=limit, now=now, from_now=today and after_time is None)
         board, why, map_retries = delays() if delays else (None, None, [])
@@ -242,12 +245,24 @@ def search_cmd(
             _estimates(out["trains"], board)
         except Exception:  # nor does an estimate: a bug here leaves every train without one, and keeps the delays
             _estimates(out["trains"], None)
+        cancelled, feed_why, feed_retries = feed() if feed else (None, None, [])
+        try:
+            cancellations.annotate(out["trains"], cancelled)
+        except Exception as exc:  # nor do cancellations: a bug here leaves every train without a note
+            cancellations.annotate(out["trains"], None)
+            cancelled, feed_why = None, f"{cancellations.LABEL}: unexpected error ({type(exc).__name__})"
         out["delays_included"] = board is not None
+        out["cancellations_included"] = cancelled is not None
         if why:
             _add_notice(out, f"Delays are unknown ({why}).")
         if unchecked:
             _add_notice(out, f"Delays of trains sold under another number are unknown ({unchecked}).")
-        out["retries"] = client.retries + map_retries
+        if today and not read_feed:
+            _add_notice(out, f"Cancellations are unknown before {cancellations.READ_FROM:%H:%M}: until then Renfe's "
+                             "real-time feed can still list the day before's.")
+        elif feed_why:
+            _add_notice(out, f"Cancellations are unknown ({feed_why}).")
+        out["retries"] = client.retries + map_retries + feed_retries
         return out
 
     _emit(produce)

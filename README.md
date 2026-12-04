@@ -19,7 +19,7 @@ scripts and AI agents can use it as easily as people. No account, no API key, an
 - **Live delays** from Renfe's public train map: one train (`status`), a JSON line whenever it changes
   (`watch`), or every delayed train on the network with its scheduled times (`delays`). Today's `search`
   gives each train's delay too and, for a train already running and due within 30 minutes, an estimated
-  departure from your station.
+  departure from your station. It also notes any train Renfe's real-time feed lists as cancelled.
 - **The number on your ticket works.** A train can run under another number for part of its route;
   `search`, `status`, `watch` and `delays` find the live train either way.
 - **About 1,400 stations ship with the CLI**, matched by name (accents and case ignored) or code, with
@@ -85,7 +85,8 @@ train is left out here:
       "intermediate_stops": 1,
       "delay_minutes": null,
       "live_train": null,
-      "estimated_departure": null
+      "estimated_departure": null,
+      "cancellation_note": null
     }
   ],
   "shop": {
@@ -94,6 +95,7 @@ train is left out here:
     "next": "Pick 2027-01-29 as the date (Renfe's new shop doesn't take one in a link), press 'Buscar billetes' and pick your train."
   },
   "delays_included": false,
+  "cancellations_included": false,
   "retries": []
 }
 ```
@@ -138,6 +140,10 @@ the exit codes in [Output and errors](#output-and-errors).
   its scheduled departure plus `delay_minutes`, else `null`. It's an estimate, not Renfe's; how far to trust
   it is under [Delays](#delays). A train with a change also has one on each leg, and the train's is its first
   leg's.
+- `cancellation_note`: for today, a sentence when Renfe's real-time feed lists the train as cancelled, else
+  `null`. It's a note, not a yes or no: such a train often runs part of its route, or all of it (see
+  [Cancellations](#cancellations)). A train with a change also has one on each leg, and the train's is the
+  first listed leg's. `cancellations_included` says whether the feed was read.
 
 It also returns `retries`, empty when nothing was retried: one entry per request that failed once and was
 tried again, with `request` (which one), `tries`, `errors` (what failed on each try, such as
@@ -433,6 +439,36 @@ done
 - A train held somewhere keeps its delay, its next station and the expected arrival there, which slips into
   the past. `watch` prints one line when it becomes overdue there, and another when it moves on or Renfe
   updates it, not one per check.
+
+### Cancellations
+
+Today's `search` also reads Renfe's GTFS-RT trip updates (public JSON, no key or session),
+alongside the map and within the same 2.5 s. A train the feed lists as cancelled gets a
+`cancellation_note`:
+
+> Renfe's real-time feed lists train 03100 as cancelled. That often means only part of its route, and some
+> trains it lists run anyway: check with Renfe before you travel.
+
+It's worded that way because the feed's "cancelled" is often partial or wrong. Recorded every 6 minutes from
+20 Nov to 4 Dec 2026, and checked against the live map:
+- Of 280 trips listed as cancelled on 22–27 Nov, 107 never moved during their scheduled run. 63 ran a
+  shortened route, 63 were listed while running and then stopped, and 47 ran their whole route.
+- Of the 144 listed before they left (a search's case), 52 never moved.
+- For AVE, AVANT and Intercity only, 17 of 24 never moved, and 3 of the 8 listed before they left ran at
+  least part of their route.
+- A listed train can also have a live `delay_minutes`: 194 of the 280 got an ordinary update with a delay
+  for the same trip that day.
+
+How it matches:
+- By the train's number, from the feed's trip id. So a train whose feed entry is cancelled for another
+  section or variant gets the note too. A train sold under another number (see [Delays](#delays)) is
+  checked only under the number you'd buy.
+- Only from 03:00. After midnight the feed still lists the day before's cancellations, until 02:00 at the
+  latest on every night of the recording. Before 03:00, `cancellations_included` is `false` and `notice`
+  says so. On other days the feed isn't read either.
+- If the feed doesn't answer in time or fails, every note is `null`, `cancellations_included` is `false`,
+  `notice` says why, and the search, its delays and its exit code are unaffected. Over the recording it
+  answered 99.0% of 3,356 fetches.
 
 ## Output and errors
 

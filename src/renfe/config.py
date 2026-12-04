@@ -63,6 +63,10 @@ EXCLUDED_PRODUCT_TYPES = ("DG", "BK")  # sent by the web app on every search; me
 LIVE_MAP_URL = "https://tiempo-real.largorecorrido.renfe.com/renfe-visor/flotaLD.json"
 LIVE_TIMEOUT = 10.0  # how long `status` and `watch` wait for the map
 LIVE_SEARCH_BUDGET = 2.5  # seconds from its start a search for today waits for the map, which it fetches alongside
+# Renfe's GTFS-RT trip updates for long- and medium-distance trains: public JSON, refreshed every few minutes (checked
+# every 6 minutes from 20 Nov to 4 Dec 2026: 99.0% of 3,356 fetches answered). A search for today reads its
+# cancellations, fetched alongside the map within the same budget (cancellations.py).
+TRIP_UPDATES_URL = "https://gtfsrt.renfe.com/trip_updates_LD.json"
 # Seconds a search for today then waits for Renfe's timetable (cached for a day), only when a train on the list runs
 # on the map under a published partner number (delays.ticket_delays).
 SEARCH_TIMETABLE_BUDGET = 3.0
