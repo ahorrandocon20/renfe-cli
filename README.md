@@ -312,6 +312,11 @@ and the live number in `train`, including for early and on-time trains. When sev
   run (some while still at their first station), and at night it is empty. A train that isn't on it has
   `on_map: false` and no delay: it may not have left yet, may have arrived or been cancelled, or isn't on
   the map at all. Its delay is unknown, not zero.
+- **Some running trains are missing, and some entries show another train.** Recorded every 2 minutes for two
+  weeks (20 Nov–4 Dec 2026), a few numbers on Madrid–Barcelona never appeared on the days they ran, whichever
+  trainset worked them, while the same trainsets showed under other numbers. And an entry can carry another
+  train: one number's entry followed a different train's route all afternoon, and another alternated every
+  few minutes between two trains, with different delays. `status` shows the map's entry as it is.
 - **The delay is the last one Renfe recorded.** A train held somewhere keeps its delay and next station
   while it gets later. `overdue` is `true` once the expected arrival at its next station is more than 5
   minutes behind the map's update, or more than 10 when Renfe gives the same station as previous and next
