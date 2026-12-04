@@ -364,15 +364,17 @@ running yet, and how late a train leaves its first station hasn't been measured.
 stations along a train's route, not where it starts. Each leg of a change has its own. The train's is its first
 leg's, so a trip whose first train isn't running yet has `null` even when a later leg has one.
 
-How far to trust it, from Renfe's live map recorded every 2 minutes from Friday 20 Nov 2026 15:40 to Saturday
-21 Nov 23:30 (68,026 pairs of sightings of a running train, 30 minutes apart):
-- Over 30 minutes the delay changed by a median of 2 minutes. One time in ten it changed by 8 minutes or
-  more, and 29% of the time by 5 or more.
-- Delays grew more often than they shrank (in 52% of the pairs, against 30%), so a train leaves after its
-  estimate more often than before it.
+How far to trust it, from Renfe's live map recorded every 2 minutes for two weeks, from Friday 20 Nov 2026 15:40
+to Friday 4 Dec 15:14 (708,976 pairs of sightings of a running train, 30 minutes apart):
+- Over 30 minutes the delay changed by a median of 3 minutes. One time in ten it changed by 9 minutes or
+  more, and 29.5% of the time by 5 or more. For AVE trains: a median of 2, one time in ten 8 or more, and
+  25% of the time 5 or more.
+- Delays grew on average, by 2 minutes over those 30 minutes, so a train leaves after its estimate more
+  often than before it.
 - Over 60 minutes the median change was 4 minutes, and one time in ten 14 or more. That's why the estimate
   stops at 30 minutes.
-- The sample is a Friday afternoon and a Saturday, with no weekday morning yet.
+- Weekday mornings (06:00–12:00) were no different: a median of 3, one time in ten 9 or more, and 29.2% of
+  the time 5 or more.
 
 Today's list hides trains past their scheduled departure, even a late one that hasn't reached your station
 yet:

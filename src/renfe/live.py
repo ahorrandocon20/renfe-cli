@@ -55,9 +55,9 @@ _OVERDUE_AT_STATION = timedelta(minutes=10)
 # 0). 45 min sits in that gap with 20 min either side.
 _STALE = timedelta(minutes=45)
 # `search` estimates a leg's departure only this far ahead of the map's time. Renfe's map, recorded every 2 minutes from
-# Fri 20 Nov 2026 15:40 to Sat 21 Nov 23:30: over 30 minutes a running train's delay changed by a median of 2 minutes,
-# by 8 or more one time in ten, and by 5 or more in 29% of 68,026 pairs; over 60 minutes by a median of 4 (one time in
-# ten, 14 or more), too much to call an estimate. It grew more often than it shrank (52% and 30% of the pairs).
+# Fri 20 Nov 2026 15:40 to Fri 4 Dec 15:14: over 30 minutes a running train's delay changed by a median of 3 minutes,
+# by 9 or more one time in ten, and by 5 or more in 29.5% of 708,976 pairs; over 60 minutes by a median of 4 (one time
+# in ten, 14 or more), too much to call an estimate. It grew by 2 minutes on average over the 30.
 ESTIMATE_AHEAD = timedelta(minutes=30)
 
 
