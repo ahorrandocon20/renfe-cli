@@ -7,7 +7,11 @@ previous and next station, as codes of the shipped list; the expected arrival at
 and a Unix time that Renfe refreshes every few minutes, even on entries hours old (all 95 at 17:48 were within 4
 minutes of the map's update). What the samples showed, and the code keeps in mind:
 - A train missing from the map may not have left yet, have arrived or been cancelled, or not be a long- or
-  medium-distance train: never "on time". At night the map lists no trains.
+  medium-distance train: never "on time". At night the map lists no trains. And the map leaves out some trains
+  while they run: recorded every 2 minutes for two weeks (20 Nov - 4 Dec 2026), a few numbers on Madrid-Barcelona
+  never appeared on the days they ran, whichever trainset worked them.
+- An entry can show another train under its number: one number's entry followed a different train's route all
+  afternoon, and another alternated between two trains every few minutes.
 - The delay is the last one recorded. A train held somewhere keeps its delay and next station, with a fresh
   position time, while its expected arrival slips into the past (9 h past, for one at 17:48).
 - The same station as previous and next: the train is probably stopped there.
@@ -142,7 +146,8 @@ def status(board: Board, number: str, names: dict[str, str], retries: list[dict]
         empty = "Renfe's live map lists no trains right now (it is empty at night). " if not board.trains else ""
         out["notice"] = (f"{empty}Train {out['train']} isn't on Renfe's live map, which lists long- and "
                          "medium-distance trains only while they run: it may not have left yet, may have arrived "
-                         "or been cancelled, or isn't one of those trains. Its delay is unknown, not zero.")
+                         "or been cancelled, or isn't one of those trains, and the map leaves out some trains "
+                         "even while they run. Its delay is unknown, not zero.")
         return out
     nxt = station(entry["next"])
     if nxt:
