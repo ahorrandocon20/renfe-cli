@@ -5,6 +5,7 @@ the same way the web app does, so a rotation doesn't break the CLI.
 """
 
 import os
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -23,10 +24,32 @@ TIMEZONE = "Europe/Madrid"
 # Seconds between requests across every renfe process. 0 = no pause: Renfe answers in 0.1-0.5 s and its
 # web app fires its calls back to back. A block or rate limit still stops the CLI (exit 5).
 REQUEST_SPACING = 0.0
+
+
+def _env_spacing() -> float:
+    """RENFE_SEARCH_SPACING in seconds (0 = off). Absent or unusable: 1.0, the polite default."""
+    raw = os.environ.get("RENFE_SEARCH_SPACING")
+    if raw is None:
+        return 1.0
+    try:
+        value = float(raw)
+    except ValueError:
+        print(f"renfe-cli: RENFE_SEARCH_SPACING is not a number of seconds ({raw!r}); using 1.0",
+              file=sys.stderr)
+        return 1.0
+    if value < 0:
+        print(f"renfe-cli: RENFE_SEARCH_SPACING cannot be negative ({raw!r}); using 1.0",
+              file=sys.stderr)
+        return 1.0
+    return value
+
+
 # Seconds between the starts of two searches across every renfe process on the machine, on both shops. A search's
 # own requests still go out as the web app sends them; this spaces whole searches, so a script or an agent running
-# them in a loop sends at most one a second.
-SEARCH_SPACING = 1.0
+# them in a loop sends at most one a second. RENFE_SEARCH_SPACING overrides it for a caller that accepts the
+# risk (seconds, 0 = no spacing): a block or rate limit still stops the CLI (exit 5), and pushing harder is
+# that caller's own gamble.
+SEARCH_SPACING = _env_spacing()
 SEARCH_PACE_FILE = "search.lock"  # in the cache dir: the last search's start time
 REQUEST_TIMEOUT = 25.0
 # The legacy shop's timeout per request, its read timeout tried once more (legacy.py). Over 18-20 Nov 2026 the slowest

@@ -215,7 +215,9 @@ against the web for Friday 29 Jan: 22 trains each).
 Every request names the CLI in its User-Agent (`renfe-cli/` and the version) instead of posing as a
 browser, so Renfe can tell what it is. Searches are spaced: on one machine at most one starts per second,
 across every `renfe` process, so a script or an agent running them in a loop can't burst; a single search's
-own requests aren't slowed. The CLI sends what the website sends, no more: one timetable call, then fares 3 trains per call with at most 3 calls in
+own requests aren't slowed. A caller that accepts the risk can override it with `RENFE_SEARCH_SPACING`
+(seconds, `0` = no spacing), read once at start-up; absent, or not a number, it stays one second.
+The CLI sends what the website sends, no more: one timetable call, then fares 3 trains per call with at most 3 calls in
 flight; before 25 Jan 2027, the four requests the legacy shop's results page makes. If Renfe blocks
 or rate-limits it, it stops and says so (exit 5); before 25 Jan 2027 it falls back instead (see
 [above](#before-25-jan-2027-renfes-legacy-shop)). What it retries: a one-off failure (a 500, 502, 503 or 504 with a JSON or empty body, or a
