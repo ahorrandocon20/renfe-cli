@@ -7,6 +7,14 @@
 Search Renfe trains and fares, and follow live delays, from the terminal. Every command prints JSON, so
 scripts and AI agents can use it as easily as people. No account, no API key, and no browser to search.
 
+> **This is a fork** of [luisgonzaleznf/renfe-cli](https://github.com/luisgonzaleznf/renfe-cli), used by
+> [tripes](https://github.com/ahorrandocon20/tripes) until the original takes these two changes:
+> - for dates before 25 Jan 2027, `shop.url` and `renfe open` land on that day's train list
+>   ([#28](https://github.com/luisgonzaleznf/renfe-cli/pull/28));
+> - `RENFE_SEARCH_SPACING` overrides the one-search-a-second spacing.
+>
+> Install it with `uv tool install git+https://github.com/ahorrandocon20/renfe-cli`. Everything else is the original's.
+
 > **Unofficial.** Not affiliated with, endorsed by or supported by Renfe. The CLI talks directly to
 > Renfe's own web API, the same anonymous way the website does before anyone signs in. That API is
 > undocumented and can change without notice.
